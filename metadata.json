@@ -1,0 +1,8 @@
+{
+  "name": "Remix: V9(Online version) SS Pipe Costing \u0026 Quotation System",
+  "description": "An advanced, web-based Stainless Steel Pipe Costing and Quotation Management System featuring automatic price calculations, role-based controls, master data management, and pixel-perfect cost sheet generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

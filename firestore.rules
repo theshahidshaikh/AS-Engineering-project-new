@@ -1,0 +1,117 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Auth helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    // Schemas
+    function isValidMaterial(data) {
+      return data.id is string
+        && data.grade_name is string
+        && data.rate_per_kg is number;
+    }
+
+    function isValidPipe(data) {
+      return data.id is string
+        && data.outer_diameter_mm is number
+        && data.thickness_mm is number
+        && data.weight_per_meter is number;
+    }
+
+    function isValidLabourProcess(data) {
+      return data.id is string
+        && data.process_name is string
+        && data.cost_per_kg is number
+        && data.display_order is int;
+    }
+
+    function isValidCustomer(data) {
+      return data.id is string
+        && data.customer_name is string;
+    }
+
+    function isValidQuotation(data) {
+      return data.id is string
+        && data.quote_no is string
+        && data.customer_name is string;
+    }
+
+    function isValidInvoice(data) {
+      return data.id is string
+        && data.invoiceNo is string
+        && data.customerName is string;
+    }
+
+    function isValidConfig(data) {
+      return data.companyName is string;
+    }
+
+    function isValidUser(data) {
+      return data.userId is string
+        && data.email is string;
+    }
+
+    // Rules matching with user-scoped database collections
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/materials/{materialId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && isValidId(materialId) && isValidMaterial(incoming());
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(materialId);
+    }
+
+    match /users/{userId}/pipes/{pipeId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && isValidId(pipeId) && isValidPipe(incoming());
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(pipeId);
+    }
+
+    match /users/{userId}/labour_processes/{processId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && isValidId(processId) && isValidLabourProcess(incoming());
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(processId);
+    }
+
+    match /users/{userId}/customers/{customerId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && isValidId(customerId) && isValidCustomer(incoming());
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(customerId);
+    }
+
+    match /users/{userId}/quotations/{quotationId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && isValidId(quotationId) && isValidQuotation(incoming());
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(quotationId);
+    }
+
+    match /users/{userId}/invoices/{invoiceId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && isValidId(invoiceId) && isValidInvoice(incoming());
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(invoiceId);
+    }
+
+    match /config/{configId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(configId) && isValidConfig(incoming());
+      allow delete: if isSignedIn() && isValidId(configId);
+    }
+  }
+}

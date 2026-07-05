@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "material": {
+      "title": "Material",
+      "description": "A raw material grade configuration defining its rate per kg.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "grade_name": { "type": "string" },
+        "rate_per_kg": { "type": "number" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "created_at": { "type": "string" }
+      },
+      "required": ["id", "grade_name", "rate_per_kg", "status"]
+    },
+    "pipe": {
+      "title": "Pipe",
+      "description": "Standard pipe size defining inner/outer diameter and standard unit weight.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "outer_diameter_mm": { "type": "number" },
+        "thickness_mm": { "type": "number" },
+        "weight_per_meter": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "created_at": { "type": "string" }
+      },
+      "required": ["id", "outer_diameter_mm", "thickness_mm", "weight_per_meter", "status"]
+    },
+    "labour_process": {
+      "title": "Labour Process",
+      "description": "A default processing labor step defining its standard cost per kg.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "process_name": { "type": "string" },
+        "cost_per_kg": { "type": "number" },
+        "display_order": { "type": "integer" }
+      },
+      "required": ["id", "process_name", "cost_per_kg", "display_order"]
+    },
+    "customer": {
+      "title": "Customer",
+      "description": "Customer contact and billing information.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customer_name": { "type": "string" },
+        "address": { "type": "string" },
+        "gst_number": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "created_at": { "type": "string" }
+      },
+      "required": ["id", "customer_name"]
+    },
+    "quotation": {
+      "title": "Quotation",
+      "description": "Stainless steel pipe structure costing quotation sheet detail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "quote_no": { "type": "string" },
+        "customer_id": { "type": "string" },
+        "customer_name": { "type": "string" },
+        "customer_address": { "type": "string" },
+        "customer_gst": { "type": "string" },
+        "date": { "type": "string" },
+        "drg_no": { "type": "string" },
+        "rev_no": { "type": "string" },
+        "description": { "type": "string" },
+        "outer_diameter": { "type": "number" },
+        "thickness": { "type": "number" },
+        "length_mm": { "type": "number" },
+        "material_grade_id": { "type": "string" },
+        "material_grade_name": { "type": "string" },
+        "rm_rate_per_kg": { "type": "number" },
+        "wastage_percent": { "type": "number" },
+        "rejection_percent": { "type": "number" },
+        "overhead_charges": { "type": "number" },
+        "packing_charges": { "type": "number" },
+        "profit_percent": { "type": "number" },
+        "weight_per_meter": { "type": "number" },
+        "net_rm_cost": { "type": "number" },
+        "labour_cost_per_kg": { "type": "number" },
+        "rejection_cost": { "type": "number" },
+        "base_cost": { "type": "number" },
+        "profit_amount": { "type": "number" },
+        "total_per_kg_rate": { "type": "number" },
+        "final_rate_per_kg": { "type": "number" },
+        "rate_per_meter": { "type": "number" },
+        "rate_per_mm": { "type": "number" },
+        "final_pipe_price": { "type": "number" },
+        "labour_cost_per_pipe": { "type": "number" },
+        "created_at": { "type": "string" }
+      },
+      "required": ["id", "quote_no", "customer_name", "outer_diameter", "thickness", "length_mm", "final_pipe_price"]
+    },
+    "invoice": {
+      "title": "Invoice",
+      "description": "An invoice record containing multiple product details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "invoiceNo": { "type": "string" },
+        "invoiceDate": { "type": "string" },
+        "vehicleNo": { "type": "string" },
+        "ewayBillNo": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerAddress": { "type": "string" },
+        "customerGst": { "type": "string" },
+        "created_at": { "type": "string" }
+      },
+      "required": ["id", "invoiceNo", "invoiceDate", "customerName"]
+    },
+    "config": {
+      "title": "FormulaConfig",
+      "description": "Global application configuration parameter options.",
+      "type": "object",
+      "properties": {
+        "rejectionOnRMOnly": { "type": "boolean" },
+        "roundingMethod": { "type": "string" },
+        "overheadOnRMSum": { "type": "boolean" },
+        "companyName": { "type": "string" },
+        "companyAddress": { "type": "string" },
+        "companyPhone": { "type": "string" },
+        "companyEmail": { "type": "string" },
+        "companyGst": { "type": "string" },
+        "companyBankDetails": { "type": "string" }
+      },
+      "required": ["companyName", "roundingMethod"]
+    },
+    "user": {
+      "title": "User Account",
+      "description": "User profile metadata doc to materialize the parent node inside firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "lastActive": { "type": "string" }
+      },
+      "required": ["userId", "email"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "user" },
+      "description": "User parent profile document to track registered system logins."
+    },
+    "/users/{userId}/materials/{materialId}": {
+      "schema": { "$ref": "material" },
+      "description": "User-scoped materials grade catalog."
+    },
+    "/users/{userId}/pipes/{pipeId}": {
+      "schema": { "$ref": "pipe" },
+      "description": "User-scoped pre-configured pipe dimensions reference table."
+    },
+    "/users/{userId}/labour_processes/{processId}": {
+      "schema": { "$ref": "labour_process" },
+      "description": "User-scoped set of processing tasks mapped with standard costing rates per kg."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "customer" },
+      "description": "User-scoped client directory."
+    },
+    "/users/{userId}/quotations/{quotationId}": {
+      "schema": { "$ref": "quotation" },
+      "description": "User-scoped database of costing sheets and estimates."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "invoice" },
+      "description": "User-scoped tax-invoice records."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "config" },
+      "description": "Shared single-document corporate settings (metadata, bank, stamp, signature)."
+    }
+  }
+}
