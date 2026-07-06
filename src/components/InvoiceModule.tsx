@@ -1865,7 +1865,7 @@ export default function InvoiceModule({
                       <div className="border border-neutral-950 py-2 px-4 relative bg-transparent flex-shrink-0 z-10 min-h-[105px] flex items-center justify-center">
                         
                         {/* Company Logo placed precisely in the left area (red box position) */}
-                        <div className="absolute left-[80px] top-[5px] w-[135px] h-[80px] flex items-center justify-center select-none pointer-events-none z-20">
+                        <div className="absolute left-[45px] top-[5px] w-[135px] h-[80px] flex items-center justify-center select-none pointer-events-none z-20">
                           <img 
                             src={logoImg} 
                             alt="AS Engineering Work Logo" 
