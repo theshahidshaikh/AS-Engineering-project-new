@@ -110,7 +110,9 @@
         "customerName": { "type": "string" },
         "customerAddress": { "type": "string" },
         "customerGst": { "type": "string" },
-        "created_at": { "type": "string" }
+        "created_at": { "type": "string" },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string" }
       },
       "required": ["id", "invoiceNo", "invoiceDate", "customerName"]
     },

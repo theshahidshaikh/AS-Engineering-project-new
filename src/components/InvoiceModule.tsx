@@ -26,7 +26,8 @@ import {
   Calendar,
   Search,
   Filter,
-  X
+  X,
+  RotateCcw
 } from 'lucide-react';
 // @ts-ignore
 import html2pdf from 'html2pdf.js';
@@ -51,6 +52,8 @@ interface InvoiceModuleProps {
   onUpdateMaterials?: (mats: Material[]) => void;
   quotations?: Quotation[];
   pipes?: Pipe[];
+  showConfirm: (title: string, message: string, onConfirm: () => void) => void;
+  triggerToast?: (msg: string) => void;
 }
 
 // Indian Number to words converter
@@ -92,7 +95,7 @@ export function numberToWordsInINR(num: number): string {
   }
 
   // Lakhs (1,00,000)
-  if (temp >= 100000) {
+  if (temp >= 100005) {
     const lakhs = Math.floor(temp / 100000);
     result += convertLessThanOneThousand(lakhs) + ' Lakh ';
     temp %= 100000;
@@ -127,8 +130,13 @@ export default function InvoiceModule({
   onUpdateMaterials,
   quotations = [],
   pipes = [],
+  showConfirm,
+  triggerToast,
 }: InvoiceModuleProps) {
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isDownloadingMonth, setIsDownloadingMonth] = useState<string | null>(null);
+  const [showDownloadDropdown, setShowDownloadDropdown] = useState(false);
+  const [activeListTab, setActiveListTab] = useState<'active' | 'trash'>('active');
 
   // Filter states
   const [filterStartDate, setFilterStartDate] = useState('');
@@ -155,6 +163,11 @@ export default function InvoiceModule({
 
   const filteredInvoices = useMemo(() => {
     const filtered = invoices.filter(inv => {
+      // Filter based on active vs trash list tab
+      const isDeleted = !!inv.isDeleted;
+      if (activeListTab === 'active' && isDeleted) return false;
+      if (activeListTab === 'trash' && !isDeleted) return false;
+
       // 1. Search Query filter (matches customer name, invoice no, or customer gst)
       if (filterSearch.trim()) {
         const query = filterSearch.toLowerCase().trim();
@@ -186,8 +199,13 @@ export default function InvoiceModule({
       return true;
     });
 
-    // Sort by Date descending (latest first)
+    // Sort by Date descending (latest first) or deletedAt descending if in trash
     return [...filtered].sort((a, b) => {
+      if (activeListTab === 'trash') {
+        const delA = a.deletedAt ? new Date(a.deletedAt).getTime() : 0;
+        const delB = b.deletedAt ? new Date(b.deletedAt).getTime() : 0;
+        if (delB !== delA) return delB - delA;
+      }
       const dateA = parseDateString(a.invoiceDate)?.getTime() || 0;
       const dateB = parseDateString(b.invoiceDate)?.getTime() || 0;
       if (dateB !== dateA) {
@@ -202,7 +220,127 @@ export default function InvoiceModule({
       // Fallback 2: numeric invoice number descending
       return b.invoiceNo.localeCompare(a.invoiceNo, undefined, { numeric: true, sensitivity: 'base' });
     });
-  }, [invoices, filterStartDate, filterEndDate, filterSearch]);
+  }, [invoices, filterStartDate, filterEndDate, filterSearch, activeListTab]);
+
+  // Derive unique months available for bulk download (only active ones)
+  const availableMonths = useMemo(() => {
+    const monthsMap = new Map<string, { year: number; month: number; label: string }>();
+    invoices.filter(inv => !inv.isDeleted).forEach(inv => {
+      const date = parseDateString(inv.invoiceDate);
+      if (date) {
+        const year = date.getFullYear();
+        const month = date.getMonth(); // 0-11
+        const key = `${year}-${String(month + 1).padStart(2, '0')}`;
+        const label = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }); // e.g. "July 2026"
+        monthsMap.set(key, { year, month, label });
+      }
+    });
+    // Sort chronological descending (latest first)
+    return Array.from(monthsMap.values()).sort((a, b) => {
+      if (b.year !== a.year) return b.year - a.year;
+      return b.month - a.month;
+    });
+  }, [invoices]);
+
+  // Calculations helper for multi-invoice compilation
+  const getInvoiceCalculations = (inv: InvoiceRecord) => {
+    let subTotal = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+
+    inv.products.forEach(p => {
+      const rowAmount = (p.lengthMm || 0) * p.rate * p.quantity;
+      subTotal += rowAmount;
+      totalCgst += rowAmount * ((p.gstPercent / 2) / 100);
+      totalSgst += rowAmount * ((p.gstPercent / 2) / 100);
+    });
+
+    const tempGrand = subTotal + totalCgst + totalSgst;
+    const finalGrandRounded = Math.round(tempGrand);
+    const roundOff = finalGrandRounded - tempGrand;
+    const totalGstVal = totalCgst + totalSgst;
+
+    return {
+      subTotal,
+      taxableAmount: subTotal,
+      cgst: totalCgst,
+      sgst: totalSgst,
+      totalGstVal,
+      roundOff,
+      grandTotal: finalGrandRounded,
+      gstInWords: numberToWordsInINR(totalGstVal),
+      grandTotalInWords: numberToWordsInINR(finalGrandRounded)
+    };
+  };
+
+  // Product chunks helper for multi-invoice compilation
+  const getInvoiceProductChunks = (inv: InvoiceRecord) => {
+    const chunks = [];
+    const size = 12;
+    for (let i = 0; i < inv.products.length; i += size) {
+      chunks.push(inv.products.slice(i, i + size));
+    }
+    return chunks;
+  };
+
+  // Bulk downloader of all bills of 1 month
+  const handleDownloadMonthPDF = async (year: number, month: number, label: string) => {
+    const monthInvoices = invoices.filter(inv => {
+      const date = parseDateString(inv.invoiceDate);
+      return date && date.getFullYear() === year && date.getMonth() === month;
+    }).sort((a, b) => {
+      const numA = parseInt(a.invoiceNo) || 0;
+      const numB = parseInt(b.invoiceNo) || 0;
+      return numA - numB;
+    });
+
+    if (monthInvoices.length === 0) {
+      alert("No invoices found for this month!");
+      return;
+    }
+
+    const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+    setIsDownloadingMonth(monthKey);
+
+    // Give React finite time to apply state and mount the hidden container
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    const element = document.getElementById(`compiled-month-${monthKey}`);
+    if (!element) {
+      setIsDownloadingMonth(null);
+      alert("Compiled element not found!");
+      return;
+    }
+
+    const styleCleaner = prepareOklchPdfStyles();
+    const docFilename = `AS_Engineering_Invoices_${label.replace(/\s+/g, '_')}.pdf`;
+
+    const opt: any = {
+      margin:       0,
+      filename:     docFilename,
+      image:        { type: 'jpeg', quality: 0.98 },
+      html2canvas:  { 
+        scale: 2.2, 
+        useCORS: true, 
+        logging: false,
+        letterRendering: true,
+        scrollX: 0,
+        scrollY: 0
+      },
+      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak:    { mode: ['css', 'legacy'] }
+    };
+
+    try {
+      await html2pdf().from(element).set(opt).save();
+    } catch (err: any) {
+      console.error("Monthly compilation PDF generation error:", err);
+      alert("Failed to export monthly PDF: " + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      styleCleaner.restore();
+      setIsDownloadingMonth(null);
+    }
+  };
 
   // Form states
   const [invoiceNo, setInvoiceNo] = useState('');
@@ -563,18 +701,83 @@ export default function InvoiceModule({
 
   const handleDeleteClick = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (confirm("Are you sure you want to permanently delete this Invoice Memo?")) {
-      const remaining = invoices.filter(i => i.id !== id);
-      setInvoices(remaining);
-      if (activeInvoice?.id === id) {
-        setActiveInvoice(null);
+    showConfirm(
+      "Move to Trash",
+      "Are you sure you want to move this tax invoice to the Trash Bin?",
+      () => {
+        const updated = invoices.map(i => i.id === id ? { ...i, isDeleted: true, deletedAt: new Date().toISOString() } : i);
+        setInvoices(updated);
+        if (activeInvoice?.id === id) {
+          setActiveInvoice(null);
+        }
+        if (triggerToast) {
+          triggerToast("Invoice moved to Trash Bin.");
+        } else {
+          alert("Invoice moved to Trash Bin!");
+        }
       }
+    );
+  };
+
+  const handleRestoreClick = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const updated = invoices.map(i => i.id === id ? { ...i, isDeleted: false } : i);
+    setInvoices(updated);
+    if (triggerToast) {
+      triggerToast("Invoice restored successfully.");
+    } else {
+      alert("Invoice restored successfully!");
     }
+  };
+
+  const handlePermanentDeleteClick = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    showConfirm(
+      "Delete Permanently",
+      "Are you sure you want to PERMANENTLY delete this invoice? This action cannot be undone.",
+      () => {
+        const remaining = invoices.filter(i => i.id !== id);
+        setInvoices(remaining);
+        if (activeInvoice?.id === id) {
+          setActiveInvoice(null);
+        }
+        if (triggerToast) {
+          triggerToast("Invoice permanently deleted.");
+        } else {
+          alert("Invoice permanently deleted!");
+        }
+      }
+    );
+  };
+
+  const handleEmptyTrash = () => {
+    showConfirm(
+      "Empty Trash Bin",
+      "Are you sure you want to PERMANENTLY delete all invoices in the trash? This operation is irreversible.",
+      () => {
+        const remaining = invoices.filter(i => !i.isDeleted);
+        setInvoices(remaining);
+        if (triggerToast) {
+          triggerToast("Trash Bin cleared permanently.");
+        } else {
+          alert("Trash cleared!");
+        }
+      }
+    );
   };
 
   const handleCreateNewClick = () => {
     setActiveInvoice(null);
-    setInvoiceNo(String(invoices.length + 1).padStart(2, '0'));
+    
+    // Find the maximum invoice number among all invoices (including deleted/trash invoices)
+    let maxNum = 0;
+    invoices.forEach(r => {
+      const parsed = parseInt(r.invoiceNo, 10);
+      if (!isNaN(parsed) && parsed > maxNum) {
+        maxNum = parsed;
+      }
+    });
+    setInvoiceNo(String(maxNum + 1).padStart(2, '0'));
     const today = new Date();
     const dd = String(today.getDate()).padStart(2, '0');
     const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -717,14 +920,134 @@ export default function InvoiceModule({
                 <p className="text-xs text-slate-500">Generate, organize, and print GST tax invoices complying with company templates without saving to any databases.</p>
               </div>
 
-              <button
-                id="invoice-create-new-btn"
-                onClick={handleCreateNewClick}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-all uppercase tracking-wider"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Generate New Invoice</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* Tab Switcher Pills */}
+                <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200 shadow-2xs mr-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveListTab('active')}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${
+                      activeListTab === 'active'
+                        ? 'bg-white text-blue-600 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <Receipt className="h-3.5 w-3.5" />
+                    <span>Active</span>
+                    <span className={`py-0.5 px-1.5 text-[10px] font-black rounded-full font-mono ${
+                      activeListTab === 'active' ? 'bg-blue-50 text-blue-700' : 'bg-slate-200/70 text-slate-500'
+                    }`}>
+                      {invoices.filter(i => !i.isDeleted).length}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveListTab('trash')}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${
+                      activeListTab === 'trash'
+                        ? 'bg-white text-rose-650 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Trash</span>
+                    <span className={`py-0.5 px-1.5 text-[10px] font-black rounded-full font-mono ${
+                      activeListTab === 'trash' ? 'bg-rose-50 text-rose-700' : 'bg-slate-200/70 text-slate-500'
+                    }`}>
+                      {invoices.filter(i => !!i.isDeleted).length}
+                    </span>
+                  </button>
+                </div>
+
+                {activeListTab === 'active' ? (
+                  <>
+                    {isDownloadingMonth ? (
+                      <div className="h-9 px-3.5 bg-slate-50 border border-slate-200 text-slate-400 text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-xs select-none uppercase tracking-wider animate-pulse">
+                        <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                        <span>Compiling PDF...</span>
+                      </div>
+                    ) : (
+                      availableMonths.length > 0 && (
+                        <div className="relative inline-block text-left z-40">
+                          <button
+                            type="button"
+                            onClick={() => setShowDownloadDropdown(!showDownloadDropdown)}
+                            className="h-9 px-3.5 bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-bold rounded-lg cursor-pointer shadow-xs transition-all tracking-wider flex items-center gap-2 uppercase font-sans hover:bg-slate-50 focus:outline-hidden"
+                          >
+                            <Download className="h-3.5 w-3.5 text-blue-600" />
+                            <span>Download Monthly Bills</span>
+                            <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${showDownloadDropdown ? 'rotate-180' : ''}`} />
+                          </button>
+
+                          {showDownloadDropdown && (
+                            <>
+                              <div 
+                                className="fixed inset-0 z-30 cursor-default" 
+                                onClick={() => setShowDownloadDropdown(false)} 
+                              />
+                              <div className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200/80 rounded-xl shadow-xl z-40 py-1.5 text-xs divide-y divide-slate-100 overflow-hidden">
+                                <div className="px-3.5 py-2 bg-slate-50/50 text-slate-400 font-bold uppercase text-[9.5px] tracking-wider flex items-center gap-1.5 border-b border-slate-100">
+                                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                                  <span>Select Month to Export</span>
+                                </div>
+                                <div className="py-1 max-h-60 overflow-y-auto">
+                                  {availableMonths.map(m => {
+                                    const count = invoices.filter(inv => {
+                                      const date = parseDateString(inv.invoiceDate);
+                                      return date && date.getFullYear() === m.year && date.getMonth() === m.month;
+                                    }).length;
+                                    return (
+                                      <button
+                                        key={`${m.year}-${m.month}`}
+                                        type="button"
+                                        onClick={() => {
+                                          handleDownloadMonthPDF(m.year, m.month, m.label);
+                                          setShowDownloadDropdown(false);
+                                        }}
+                                        className="w-full text-left px-3.5 py-2.5 hover:bg-blue-50/70 text-slate-700 hover:text-blue-700 transition-all font-bold flex items-center justify-between group cursor-pointer"
+                                      >
+                                        <div className="flex flex-col gap-0.5">
+                                          <span className="uppercase text-[11px] tracking-wide text-slate-900 group-hover:text-blue-900 font-black">{m.label}</span>
+                                          <span className="text-[10px] text-slate-400 group-hover:text-blue-500 font-medium font-sans">Export {count} invoice{count !== 1 ? 's' : ''} in 1 PDF</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                          <span className="py-0.5 px-2 bg-slate-100 group-hover:bg-blue-100 text-slate-600 group-hover:text-blue-700 text-[10px] font-black rounded-full font-mono">
+                                            {count}
+                                          </span>
+                                          <Download className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-600 shrink-0 transform group-hover:translate-y-0.5 transition-transform" />
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )
+                    )}
+
+                    <button
+                      id="invoice-create-new-btn"
+                      onClick={handleCreateNewClick}
+                      className="h-9 px-4 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-all uppercase tracking-wider"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>Generate New Invoice</span>
+                    </button>
+                  </>
+                ) : (
+                  invoices.some(i => i.isDeleted) && (
+                    <button
+                      onClick={handleEmptyTrash}
+                      className="h-9 px-4 bg-rose-650 hover:bg-rose-550 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-all uppercase tracking-wider"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      <span>Empty Trash Bin</span>
+                    </button>
+                  )
+                )}
+              </div>
             </div>
 
             {/* Filters Bar */}
@@ -821,6 +1144,13 @@ export default function InvoiceModule({
                         No manual Tax Invoices created yet. Start by generating one!
                       </td>
                     </tr>
+                  ) : activeListTab === 'trash' && filteredInvoices.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-center py-10 text-slate-400 font-sans italic space-y-2">
+                        <div className="text-sm font-semibold text-slate-500">Trash Bin is empty</div>
+                        <div className="text-[11px] text-slate-400">Deleted invoices will appear here. You can restore or permanently delete them.</div>
+                      </td>
+                    </tr>
                   ) : filteredInvoices.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="text-center py-10 text-slate-400 font-sans italic space-y-2">
@@ -850,7 +1180,7 @@ export default function InvoiceModule({
                         <tr
                           key={inv.id}
                           className="hover:bg-slate-50/50 cursor-pointer transition-colors"
-                          onClick={() => handlePrintClick(inv)}
+                          onClick={() => activeListTab === 'active' && handlePrintClick(inv)}
                         >
                           <td className="py-3 px-4 text-blue-600 font-bold tracking-tight">#{inv.invoiceNo}</td>
                           <td className="py-3 px-4">{formatDateToDDMMYYYY(inv.invoiceDate)}</td>
@@ -859,28 +1189,49 @@ export default function InvoiceModule({
                           <td className="py-3 px-4 text-slate-500 font-mono">{inv.products.length} Products</td>
                           <td className="py-3 px-4 text-right font-mono font-bold text-slate-950">₹{grandValue.toFixed(2)}</td>
                           <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center justify-center gap-1">
-                              <button
-                                title="Print / Download Layout"
-                                onClick={() => handlePrintClick(inv)}
-                                className="p-1 text-teal-600 hover:bg-teal-50 rounded transition-colors cursor-pointer"
-                              >
-                                <Printer className="h-4 w-4" />
-                              </button>
-                              <button
-                                title="Edit Form State"
-                                onClick={() => handleEditClick(inv)}
-                                className="p-1 text-indigo-600 hover:bg-indigo-50 rounded transition-colors cursor-pointer"
-                              >
-                                <FileText className="h-4 w-4" />
-                              </button>
-                              <button
-                                title="Delete Permanently"
-                                onClick={(e) => handleDeleteClick(inv.id, e)}
-                                className="p-1 text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
+                            <div className="flex items-center justify-center gap-1.5">
+                              {activeListTab === 'active' ? (
+                                <>
+                                  <button
+                                    title="Print / Download Layout"
+                                    onClick={() => handlePrintClick(inv)}
+                                    className="p-1.5 text-teal-600 hover:text-teal-800 hover:bg-teal-50 rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center"
+                                  >
+                                    <Printer className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    title="Edit Form State"
+                                    onClick={() => handleEditClick(inv)}
+                                    className="p-1.5 text-indigo-650 hover:text-indigo-850 hover:bg-indigo-50 rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center"
+                                  >
+                                    <FileText className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    title="Move to Trash"
+                                    onClick={(e) => handleDeleteClick(inv.id, e)}
+                                    className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    title="Restore Invoice"
+                                    onClick={(e) => handleRestoreClick(inv.id, e)}
+                                    className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center"
+                                  >
+                                    <RotateCcw className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    title="Delete Permanently"
+                                    onClick={(e) => handlePermanentDeleteClick(inv.id, e)}
+                                    className="p-1.5 text-rose-605 hover:text-rose-805 hover:bg-rose-50 rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1380,7 +1731,7 @@ export default function InvoiceModule({
                 className={`px-4 py-2 border rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow-sm cursor-pointer transition-colors ${
                   isDownloading 
                     ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                    : 'bg-indigo-600 hover:bg-indigo-505 text-white border-indigo-600'
+                    : 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600'
                 }`}
               >
                 {isDownloading ? (
@@ -1510,34 +1861,49 @@ export default function InvoiceModule({
                     {/* Top main bill wrapper */}
                     <div className="space-y-2 flex-1 flex flex-col min-h-0 relative z-10">
                       
-                      {/* 1. Header Information styled EXACTLY like the sample */}
-                      <div className="border border-neutral-950 py-2 px-4 text-center space-y-0.5 relative bg-transparent flex-shrink-0 z-10">
+                      {/* 1. Header Information styled EXACTLY like the sample with logo */}
+                      <div className="border border-neutral-950 py-2 px-4 relative bg-transparent flex-shrink-0 z-10 min-h-[105px] flex items-center justify-center">
                         
-                        {/* Company Display Name */}
-                        <h1 className="text-2xl font-black tracking-widest text-[#111827] uppercase font-sans">
-                          {config.companyName || 'A S ENGINEERING WORK'}
-                        </h1>
-                        
-                        {/* Address and details */}
-                        <p className="text-[10.5px] font-bold text-slate-700 uppercase leading-snug tracking-wide whitespace-pre-line">
-                          {config.companyAddress || "31' MANGALWAR PETH, KARAD 415110. DIS- SATARA. MH.\n(WORK SHOPE AT JAKHINWADI.)"}
-                        </p>
-                        
-                        {/* Phone */}
-                        <p className="text-[10px] font-extrabold text-slate-600 uppercase tracking-widest">
-                          Mob- {config.companyPhone || '9850444542'} {config.companyEmail ? `/ ${config.companyEmail}` : ''}
-                        </p>
- 
-                        {/* GST Value display */}
-                        <div className="mt-1 pt-0.5 border-t border-dashed border-neutral-200">
-                          <p className="text-[12px] font-extrabold text-slate-900 leading-normal tracking-wider">
-                            GSTIN &nbsp; <span className="text-slate-900 tracking-widest select-all font-mono uppercase">{config.companyGst || '27KOSPS1009PIZY'}</span>
+                        {/* Company Logo placed precisely in the left area (red box position) */}
+                        <div className="absolute left-[80px] top-[5px] w-[135px] h-[80px] flex items-center justify-center select-none pointer-events-none z-20">
+                          <img 
+                            src={logoImg} 
+                            alt="AS Engineering Work Logo" 
+                            className="w-full h-full object-contain"
+                            referrerPolicy="no-referrer"
+                          />
+                        </div>
+
+                        {/* Company Details */}
+                        <div className="text-center space-y-0.5 w-full">
+                          {/* Company Display Name */}
+                          <div className="flex items-center justify-center">
+                            <h1 className="text-2xl font-black tracking-widest text-[#111827] uppercase font-sans">
+                              {config.companyName || 'A S ENGINEERING WORK'}
+                            </h1>
+                          </div>
+                          
+                          {/* Address and details */}
+                          <p className="text-[10.5px] font-bold text-slate-700 uppercase leading-snug tracking-wide whitespace-pre-line">
+                            {config.companyAddress || "31' MANGALWAR PETH, KARAD 415110. DIS- SATARA. MH.\n(WORK SHOPE AT JAKHINWADI.)"}
                           </p>
+                          
+                          {/* Phone */}
+                          <p className="text-[10px] font-extrabold text-slate-600 uppercase tracking-widest">
+                            Mob- {config.companyPhone || '9850444542'} {config.companyEmail ? `/ ${config.companyEmail}` : ''}
+                          </p>
+
+                          {/* GST Value display */}
+                          <div className="mt-1 pt-0.5 border-t border-dashed border-neutral-200">
+                            <p className="text-[12px] font-extrabold text-slate-900 leading-normal tracking-wider">
+                              GSTIN &nbsp; <span className="text-slate-900 tracking-widest select-all font-mono uppercase">{config.companyGst || '27KOSPS1009PIZY'}</span>
+                            </p>
+                          </div>
                         </div>
                       </div>
  
                       {/* 2. Document Title Divider Bar styled EXACTLY like the sample */}
-                      <div className="grid grid-cols-3 border border-neutral-950 py-1 px-4 font-sans font-extrabold uppercase text-[11px] tracking-wider text-slate-900 bg-transparent text-center flex-shrink-0 z-10">
+                      <div className="grid grid-cols-3 border border-neutral-950 py-1 px-4 font-sans font-extrabold uppercase text-[11px] tracking-wider text-slate-900 bg-neutral-100 text-center flex-shrink-0 z-10">
                         <div className="text-left font-bold text-[#171717]">Debit Memo</div>
                         <div className="text-center text-[12.5px] font-black tracking-wider">
                           <span className="border-b border-neutral-950 pb-[3px] px-2 inline-block">
@@ -1604,7 +1970,7 @@ export default function InvoiceModule({
                         <div className="border border-neutral-950 bg-transparent flex-1 min-h-[140px] flex flex-col">
                           <table className="w-full text-center border-collapse text-[11.5px] uppercase font-sans tbl-print h-full flex-1">
                             <thead>
-                              <tr className="border-b border-neutral-950 text-slate-900 font-black tracking-wider text-[11px] bg-neutral-50/10">
+                              <tr className="border-b border-neutral-950 text-slate-900 font-black tracking-wider text-[11px] bg-neutral-100">
                                 <th className="py-1 px-1 border-r border-neutral-950 w-[6%] text-center">SrNo</th>
                                 <th className="py-1 px-3 border-r border-neutral-950 w-[46%] text-left">Product Name</th>
                                 <th className="py-1 px-2 border-r border-neutral-950 w-[12%] text-center font-mono">HSN/SAC</th>
@@ -1664,7 +2030,7 @@ export default function InvoiceModule({
                                 <td colSpan={3} className="py-1 px-3 border-r border-neutral-950 text-right uppercase text-[11.5px] font-black">
                                   {subTotalLabel}
                                 </td>
-                                <td className="py-1 px-3 text-right font-mono font-black text-[12.5px] text-slate-950 bg-neutral-50/20">
+                                <td className="py-1 px-3 text-right font-mono font-black text-[12.5px] text-slate-950 bg-transparent">
                                   ₹{tableSubTotal.toFixed(2)}
                                 </td>
                               </tr>
@@ -1737,7 +2103,7 @@ export default function InvoiceModule({
                                   ₹{printCalculations.roundOff.toFixed(2)}
                                 </span>
                               </div>
-                              <div className="py-1 px-3 flex justify-between items-center bg-neutral-100/30 text-[11px] font-black tracking-wide text-slate-950 border-t border-neutral-950 mt-auto">
+                              <div className="py-1 px-3 flex justify-between items-center bg-neutral-100 text-[11px] font-black tracking-wide text-slate-950 border-t border-neutral-950 mt-auto">
                                 <span>Grand Total</span>
                                 <span className="font-mono text-[13px]">
                                   ₹{printCalculations.grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2087,6 +2453,386 @@ export default function InvoiceModule({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Hidden compilation wrapper for exporting 1 month of bills */}
+      {isDownloadingMonth && (
+        <div style={{ position: 'absolute', left: '-9999px', top: '-9999px', width: '210mm' }}>
+          <div id={`compiled-month-${isDownloadingMonth}`} className="flex flex-col" style={{ gap: '0px' }}>
+            {(() => {
+              const [year, month1Indexed] = isDownloadingMonth.split('-').map(Number);
+              const month = month1Indexed - 1; // Convert 1-indexed formatted month key back to 0-indexed JS Month
+              const monthInvoices = invoices.filter(inv => {
+                const date = parseDateString(inv.invoiceDate);
+                return date && date.getFullYear() === year && date.getMonth() === month;
+              }).sort((a, b) => {
+                const numA = parseInt(a.invoiceNo) || 0;
+                const numB = parseInt(b.invoiceNo) || 0;
+                return numA - numB;
+              });
+
+              return monthInvoices.map((inv, invIdx) => {
+                const invCalcs = getInvoiceCalculations(inv);
+                const invChunks = getInvoiceProductChunks(inv);
+
+                return invChunks.map((pageProducts, pageIndex) => {
+                  const isLastPage = pageIndex === invChunks.length - 1;
+                  const isAbsoluteLastPage = (invIdx === monthInvoices.length - 1) && (pageIndex === invChunks.length - 1);
+                  const pageSubTotal = pageProducts.reduce((sum, p) => sum + ((p.lengthMm || 0) * p.rate * p.quantity), 0);
+                  const tableSubTotal = isLastPage ? invCalcs.subTotal : pageSubTotal;
+                  const subTotalLabel = isLastPage ? "Sub Total" : "Sub Total (Carried Over)";
+
+                  return (
+                    <div
+                      key={`${inv.id}-${pageIndex}`}
+                      className="print-page w-[210mm] h-[295.5mm] min-h-[295.5mm] max-h-[295.5mm] bg-white text-black pt-3 px-3 pb-6 font-sans relative flex flex-col justify-between overflow-hidden border-none shadow-none mx-0"
+                      style={{ 
+                        boxSizing: 'border-box', 
+                        pageBreakAfter: isAbsoluteLastPage ? 'avoid' : 'always', 
+                        breakAfter: isAbsoluteLastPage ? 'avoid' : 'page', 
+                        breakInside: 'avoid', 
+                        pageBreakInside: 'avoid' 
+                      }}
+                    >
+                      {/* Centered Watermark Logo with ultra-low opacity */}
+                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 select-none overflow-hidden">
+                        <img 
+                          src={logoImg} 
+                          alt="Watermark Logo" 
+                          className="w-[145mm] h-auto opacity-[0.09] select-none pointer-events-none"
+                          style={{ mixBlendMode: 'multiply' }}
+                          referrerPolicy="no-referrer"
+                        />
+                      </div>
+
+                      {/* Top main bill wrapper */}
+                      <div className="space-y-2 flex-1 flex flex-col min-h-0 relative z-10">
+                        
+                        {/* 1. Header Information styled EXACTLY like the sample with logo */}
+                        <div className="border border-neutral-950 py-2 px-4 relative bg-transparent flex-shrink-0 z-10 min-h-[105px] flex items-center justify-center">
+                          
+                          {/* Company Logo placed precisely in the left area (red box position) */}
+                          <div className="absolute left-[90px] top-[5px] w-[135px] h-[80px] flex items-center justify-center select-none pointer-events-none z-20">
+                            <img 
+                              src={logoImg} 
+                              alt="AS Engineering Work Logo" 
+                              className="w-full h-full object-contain"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
+
+                          {/* Company Details */}
+                          <div className="text-center space-y-0.5 w-full">
+                            {/* Company Display Name */}
+                            <div className="flex items-center justify-center">
+                              <h1 className="text-2xl font-black tracking-widest text-[#111827] uppercase font-sans">
+                                {config.companyName || 'A S ENGINEERING WORK'}
+                              </h1>
+                            </div>
+                            
+                            {/* Address and details */}
+                            <p className="text-[10.5px] font-bold text-slate-700 uppercase leading-snug tracking-wide whitespace-pre-line">
+                              {config.companyAddress || "31' MANGALWAR PETH, KARAD 415110. DIS- SATARA. MH.\n(WORK SHOPE AT JAKHINWADI.)"}
+                            </p>
+                            
+                            {/* Phone */}
+                            <p className="text-[10px] font-extrabold text-slate-600 uppercase tracking-widest">
+                              Mob- {config.companyPhone || '9850444542'} {config.companyEmail ? `/ ${config.companyEmail}` : ''}
+                            </p>
+
+                            {/* GST Value display */}
+                            <div className="mt-1 pt-0.5 border-t border-dashed border-neutral-200">
+                              <p className="text-[12px] font-extrabold text-slate-900 leading-normal tracking-wider">
+                                GSTIN &nbsp; <span className="text-slate-900 tracking-widest select-all font-mono uppercase">{config.companyGst || '27KOSPS1009PIZY'}</span>
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+   
+                        {/* 2. Document Title Divider Bar styled EXACTLY like the sample */}
+                        <div className="grid grid-cols-3 border border-neutral-950 py-1 px-4 font-sans font-extrabold uppercase text-[11px] tracking-wider text-slate-900 bg-neutral-100 text-center flex-shrink-0 z-10">
+                          <div className="text-left font-bold text-[#171717]">Debit Memo</div>
+                          <div className="text-center text-[12.5px] font-black tracking-wider">
+                            <span className="border-b border-neutral-950 pb-[3px] px-2 inline-block">
+                              Tax Invoice {invChunks.length > 1 ? `(Page ${pageIndex + 1} of ${invChunks.length})` : ''}
+                            </span>
+                          </div>
+                          <div className="text-right font-bold text-[#171717]">Original</div>
+                        </div>
+   
+                        {/* 3. Customer Block and Invoice Block grid styled EXACTLY like the sample */}
+                        <div className="grid grid-cols-12 border border-neutral-950 bg-transparent flex-shrink-0 z-10">
+                          
+                          {/* Customer Information (col-7) */}
+                          <div className="col-span-7 py-1.5 px-3 border-r border-neutral-950 flex flex-col justify-center bg-transparent space-y-0.5">
+                            <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wide leading-normal">
+                               M/s. :
+                            </div>
+                            <div className="text-[13px] font-black text-slate-950 uppercase font-sans leading-normal">
+                              {inv.customerName}
+                            </div>
+                            <p className="text-[11px] font-bold text-slate-700 whitespace-pre-line leading-tight uppercase">
+                              {inv.customerAddress || 'N/A'}
+                            </p>
+                            <div className="flex items-center space-x-1.5 text-[10px] font-bold uppercase leading-normal">
+                              <span className="text-slate-500">GSTIN No. :</span>
+                              <span className="font-extrabold text-slate-950 tracking-wider font-mono select-all text-[11px]">
+                                {inv.customerGst || 'N/A'}
+                              </span>
+                            </div>
+                          </div>
+   
+                          {/* Invoice Specs Block (col-5) */}
+                          <div className="col-span-5 py-1.5 px-3 flex flex-col justify-center text-[10.5px] uppercase font-bold bg-transparent font-sans space-y-1">
+                            <div className="flex justify-between items-center bg-transparent leading-normal">
+                              <span>Invoice No.</span>
+                              <span className="text-[11.5px] font-black text-slate-950 font-mono">
+                                : &nbsp; {inv.invoiceNo}
+                              </span>
+                            </div>
+                            <div className="flex justify-between items-center bg-transparent leading-normal">
+                              <span>Date</span>
+                              <span className="font-black text-[11.5px] text-slate-950 font-mono">
+                                : &nbsp; {formatDateToDDMMYYYY(inv.invoiceDate)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between items-center bg-transparent leading-normal">
+                              <span>Vehicle No.</span>
+                              <span className="font-bold text-slate-950 font-mono tracking-wide text-right text-[11px]">
+                                : &nbsp; {inv.vehicleNo || 'N/A'}
+                              </span>
+                            </div>
+                            <div className="flex justify-between items-center bg-transparent leading-normal">
+                              <span>E-Way Bill No.</span>
+                              <span className="font-bold text-slate-950 font-mono tracking-wide text-right text-[11px]">
+                                : &nbsp; {inv.ewayBillNo || 'N/A'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+   
+                        {/* 4. Products Table + 5. Calculations layout unified box */}
+                        <div className="flex-1 flex flex-col min-h-0 relative z-10">
+                          {/* Products Table */}
+                          <div className="border border-neutral-950 bg-transparent flex-1 min-h-[140px] flex flex-col">
+                            <table className="w-full text-center border-collapse text-[11.5px] uppercase font-sans tbl-print h-full flex-1">
+                              <thead>
+                                <tr className="border-b border-neutral-950 text-slate-900 font-black tracking-wider text-[11px] bg-neutral-100">
+                                  <th className="py-1 px-1 border-r border-neutral-950 w-[6%] text-center">SrNo</th>
+                                  <th className="py-1 px-3 border-r border-neutral-950 w-[46%] text-left">Product Name</th>
+                                  <th className="py-1 px-2 border-r border-neutral-950 w-[12%] text-center font-mono">HSN/SAC</th>
+                                  <th className="py-1 px-2 border-r border-neutral-950 w-[10%] text-right font-mono">Qty</th>
+                                  <th className="py-1 px-2 border-r border-neutral-950 w-[10%] text-right font-mono whitespace-nowrap">Rate</th>
+                                  <th className="py-1 px-2 border-r border-neutral-950 w-[8%] text-center font-mono whitespace-nowrap">GST %</th>
+                                  <th className="py-1 px-3 w-[12%] text-right font-black text-slate-950">Amount</th>
+                                </tr>
+                              </thead>
+                              <tbody className="font-extrabold text-slate-900 h-full">
+                                {pageProducts.map((row, idx) => (
+                                  <tr key={row.id} className="invoice-tight-table-row hover:bg-slate-50/10 text-[11.5px]" style={{ height: '35px' }}>
+                                    <td className="py-0.5 px-1 border-r border-neutral-950 text-center font-mono font-bold leading-normal align-middle" style={{ height: '35px' }}>
+                                      {(pageIndex * 12) + idx + 1}
+                                    </td>
+                                    <td className="py-0.5 px-3 border-r border-neutral-950 text-left font-black uppercase align-middle" style={{ height: '35px' }}>
+                                      <div className="inline-block leading-normal text-slate-950 text-[11.5px] tracking-wide">
+                                        <span className="font-extrabold">{row.productName}</span>
+                                      </div>
+                                    </td>
+                                    <td className="py-0.5 px-2 border-r border-neutral-950 text-center font-mono font-semibold leading-normal text-slate-800 align-middle" style={{ height: '35px' }}>
+                                      {row.hsnCode || '73064000'}
+                                    </td>
+                                    <td className="py-0.5 px-2 border-r border-neutral-950 text-right font-mono font-semibold leading-normal align-middle" style={{ height: '35px' }}>
+                                      {row.quantity.toFixed(2)}
+                                    </td>
+                                    <td className="py-0.5 px-2 border-r border-neutral-950 text-right font-mono font-semibold leading-normal align-middle" style={{ height: '35px' }}>
+                                      {parseFloat(((row.lengthMm || 0) * row.rate).toFixed(4))}
+                                    </td>
+                                    <td className="py-0.5 px-2 border-r border-neutral-950 text-center font-mono font-semibold leading-normal text-slate-800 align-middle" style={{ height: '35px' }}>
+                                      {row.gstPercent.toFixed(2)}
+                                    </td>
+                                    <td className="py-0.5 px-3 text-right font-mono font-black leading-normal text-slate-950 align-middle" style={{ height: '35px' }}>
+                                      {((row.lengthMm || 0) * row.rate * row.quantity).toFixed(2)}
+                                    </td>
+                                  </tr>
+                                ))}
+                                
+                                {/* Filler rows to ensure exactly 12 total rows per page for a constant, elegant row height */}
+                                {Array.from({ length: 12 - pageProducts.length }).map((_, idx) => (
+                                  <tr key={`filler-${idx}`} className="invoice-tight-table-row text-[11.5px]" style={{ height: '35px' }}>
+                                    <td className="py-0.5 px-1 border-r border-neutral-950 text-center font-mono font-bold leading-normal align-middle" style={{ height: '35px' }}>&nbsp;</td>
+                                    <td className="py-0.5 px-3 border-r border-neutral-950 text-left font-bold uppercase align-middle" style={{ height: '35px' }}>&nbsp;</td>
+                                    <td className="py-0.5 px-2 border-r border-neutral-950 text-center font-mono font-bold leading-normal text-slate-700 align-middle" style={{ height: '35px' }}>&nbsp;</td>
+                                    <td className="py-0.5 px-2 border-r border-neutral-950 text-right font-mono font-bold leading-normal align-middle" style={{ height: '35px' }}>&nbsp;</td>
+                                    <td className="py-0.5 px-2 border-r border-neutral-950 text-right font-mono font-bold leading-normal align-middle" style={{ height: '35px' }}>&nbsp;</td>
+                                    <td className="py-0.5 px-2 border-r border-neutral-950 text-center font-mono font-bold leading-normal align-middle" style={{ height: '35px' }}>&nbsp;</td>
+                                    <td className="py-0.5 px-3 text-right font-mono font-black leading-normal text-slate-950 align-middle" style={{ height: '35px' }}>&nbsp;</td>
+                                  </tr>
+                                ))}
+                                
+                                {/* Subtotal row spanning clean GSTIN and Sub Total exactly like the screenshot */}
+                                <tr className="border-t border-neutral-950 font-black text-slate-950 bg-neutral-50/10">
+                                  <td colSpan={3} className="py-1 px-3 border-r border-neutral-950 text-left uppercase text-[11.5px] font-black" style={{ height: '24px' }}>
+                                    GSTIN No. : &nbsp; <span className="font-extrabold select-all tracking-wider font-mono text-slate-950">{config.companyGst || '27KOSPS1009PIZY'}</span>
+                                  </td>
+                                  <td colSpan={3} className="py-1 px-3 border-r border-neutral-950 text-right uppercase text-[11.5px] font-black">
+                                    {subTotalLabel}
+                                  </td>
+                                  <td className="py-1 px-3 text-right font-mono font-black text-[12.5px] text-slate-950 bg-transparent">
+                                    ₹{tableSubTotal.toFixed(2)}
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+ 
+                          {/* 5. Calculations layout styled EXACTLY like the sample on every page */}
+                          {isLastPage && (
+                            <div 
+                              className="grid grid-cols-12 border-x border-b border-neutral-950 bg-transparent flex-shrink-0 z-10"
+                              style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}
+                            >
+                              
+                              {/* Left Column words breakdown (col-7) divided into 2 parts */}
+                              <div className="col-span-7 py-1.5 px-3 border-r border-neutral-950 text-[10px] uppercase font-bold grid grid-cols-12 gap-3 bg-transparent z-10">
+                                
+                                {/* Part 1: Amount in Words */}
+                                <div className="col-span-7 flex flex-col justify-center space-y-2 pr-2 border-r border-dashed border-neutral-200">
+                                  <div className="space-y-0.5">
+                                    <span className="text-slate-500 block text-[10px] tracking-wide leading-normal font-sans">Total GST (In Words) :</span>
+                                    <span className="text-slate-950 font-black text-[12.5px] leading-tight font-mono whitespace-normal">
+                                      {invCalcs.gstInWords}
+                                    </span>
+                                  </div>
+
+                                  <div className="space-y-0.5 pt-1.5 border-t border-dashed border-neutral-200 font-sans">
+                                    <span className="text-slate-500 block text-[10px] tracking-wide leading-normal">Bill Amount (In Words) :</span>
+                                    <span className="text-slate-950 font-black text-[13px] leading-tight font-mono whitespace-normal">
+                                      {invCalcs.grandTotalInWords}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {/* Part 2: Bank Details */}
+                                <div className="col-span-5 flex flex-col justify-center space-y-1 pl-1 font-sans">
+                                  <div className="text-slate-950 font-black text-[12px] tracking-wide uppercase mb-0.5">
+                                    Bank Details :
+                                  </div>
+                                  <div className="whitespace-pre-line text-[10.5px] font-black text-slate-950 tracking-wide leading-tight">
+                                    {config.companyBankDetails || "COSMOS BANK A/C NO. - 086100106538\nBRANCH - KARAD\nIFSC - COSB0000086"}
+                                  </div>
+                                </div>
+
+                              </div>
+
+                              {/* Right Column numeric totals layout exact match (col-5) */}
+                              <div className="col-span-5 text-[10px] uppercase font-bold text-slate-900 bg-transparent flex flex-col justify-between py-1 z-10">
+                                <div className="px-3 py-0.5 flex justify-between items-center bg-transparent leading-normal">
+                                  <span className="text-slate-500 font-bold text-[9.5px]">Taxable Amount</span>
+                                  <span className="font-black text-slate-950 font-mono text-[10px]">
+                                    ₹{invCalcs.taxableAmount.toFixed(2)}
+                                  </span>
+                                </div>
+                                <div className="px-3 py-0.5 flex justify-between items-center bg-transparent leading-normal">
+                                  <span className="text-slate-500 font-semibold text-[9.5px]">Central Tax</span>
+                                  <span className="font-extrabold text-[#171717] font-mono text-[9.5px]">
+                                    ₹{invCalcs.cgst.toFixed(2)}
+                                  </span>
+                                </div>
+                                <div className="px-3 py-0.5 flex justify-between items-center bg-transparent leading-normal">
+                                  <span className="text-slate-500 font-semibold text-[9.5px]">State/UT Tax</span>
+                                  <span className="font-extrabold text-[#171717] font-mono text-[9.5px]">
+                                    ₹{invCalcs.sgst.toFixed(2)}
+                                  </span>
+                                </div>
+                                <div className="px-3 pt-0.5 pb-2 flex justify-between items-center bg-transparent text-[10px] leading-normal">
+                                  <span className="text-slate-500 font-semibold text-[9.5px]">Round Off</span>
+                                  <span className="font-semibold text-slate-500 font-mono text-[9.5px]">
+                                    ₹{invCalcs.roundOff.toFixed(2)}
+                                  </span>
+                                </div>
+                                <div className="py-1 px-3 flex justify-between items-center bg-neutral-100 text-[11px] font-black tracking-wide text-slate-950 border-t border-neutral-950 mt-auto">
+                                  <span>Grand Total</span>
+                                  <span className="font-mono text-[13px]">
+                                    ₹{invCalcs.grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Bottom footer and Terms section EXACTLY like the sample */}
+                      <div className="space-y-1 pt-1 mt-auto flex-shrink-0 relative z-10">
+                        
+                        {/* Notice text row with integrated page number status */}
+                        <div className="text-[10.5px] text-slate-600 font-bold font-mono pb-0 flex justify-end items-center h-4">
+                          {invChunks.length > 1 && (
+                            <span className="text-slate-500 font-bold text-[9.5px]">
+                              Page {pageIndex + 1} of {invChunks.length}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-12 gap-3 pt-1 border-t border-dashed border-neutral-200">
+                          
+                          {/* Terms & Conditions left section (col-span-6) */}
+                          <div className="col-span-6 bg-transparent text-[9px] font-medium text-slate-700 leading-tight font-sans z-10">
+                            <div className="text-slate-950 font-extrabold text-[10px] tracking-wide uppercase mb-0.5">
+                              Terms & Conditions :
+                            </div>
+                            <ol className="list-decimal pl-3.5 space-y-0.5 text-[8.5px]">
+                              <li>Goods once sold will not be taken back.</li>
+                              <li>Interest @18% p.a. will be levied if not paid within designated duration.</li>
+                              <li>Our risk and responsibility ceases as soon as the goods leave our premises.</li>
+                              <li>Subject to 'Karad' Jurisdiction only.</li>
+                            </ol>
+                          </div>
+
+                          {/* Authorized Signature area right aligned (col-span-6) - shifted left and expanded */}
+                          <div className="col-span-6 flex flex-col justify-between text-right p-1 h-36 bg-transparent border-l border-dashed border-neutral-200 relative overflow-hidden z-10">
+                            <div className="text-[10px] font-extrabold text-slate-800 tracking-wide font-sans uppercase relative z-10">
+                              For, &nbsp; <span className="text-[11.5px] font-black text-slate-950 underline decoration-dashed">{config.companyName || 'A S ENGINEERING WORK'}</span>
+                            </div>
+                            
+                            {/* Brand/Company Stamp overlay */}
+                            {config.companyStamp && (
+                              <img 
+                                src={config.companyStamp} 
+                                alt="Stamp"
+                                referrerPolicy="no-referrer"
+                                className="absolute right-6 bottom-2 h-32 w-auto object-contain opacity-75 mix-blend-multiply pointer-events-none select-none z-0"
+                              />
+                            )}
+
+                            {/* Signature container */}
+                            <div className="flex flex-col items-end pr-5 select-none relative z-10">
+                              {config.companySignature ? (
+                                <img 
+                                  src={config.companySignature} 
+                                  alt="Signature"
+                                  referrerPolicy="no-referrer"
+                                  className="h-22 max-w-[210px] object-contain mix-blend-multiply"
+                                />
+                              ) : (
+                                <div className="h-22"></div>
+                              )}
+                            </div>
+                            
+                            <div className="text-[10px] font-bold text-[#171717] pr-1 relative z-10">
+                               (Authorised Signatory)
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                    </div>
+                  );
+              });
+            });
+          })()}
+          </div>
         </div>
       )}
 

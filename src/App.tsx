@@ -1328,6 +1328,8 @@ export default function App() {
                   onUpdateMaterials={handleUpdateMaterials}
                   quotations={quotations}
                   pipes={pipes}
+                  showConfirm={showConfirm}
+                  triggerToast={triggerToast}
                 />
               )}
 

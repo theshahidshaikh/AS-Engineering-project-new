@@ -115,6 +115,8 @@ export interface InvoiceRecord {
   customerGst: string;
   products: InvoiceProductRow[];
   created_at: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
 }
 
 export interface FormulaConfig {
