@@ -315,6 +315,10 @@ export default function InvoiceModule({
     const styleCleaner = prepareOklchPdfStyles();
     const docFilename = `AS_Engineering_Invoices_${label.replace(/\s+/g, '_')}.pdf`;
 
+    const style = document.createElement('style');
+    document.head.appendChild(style);
+    style.sheet?.insertRule('body > div:last-child img { display: inline-block; }');
+
     const opt: any = {
       margin:       0,
       filename:     docFilename,
@@ -337,6 +341,7 @@ export default function InvoiceModule({
       console.error("Monthly compilation PDF generation error:", err);
       alert("Failed to export monthly PDF: " + (err instanceof Error ? err.message : String(err)));
     } finally {
+      style.remove();
       styleCleaner.restore();
       setIsDownloadingMonth(null);
     }
@@ -830,6 +835,10 @@ export default function InvoiceModule({
 
     const styleCleaner = prepareOklchPdfStyles();
 
+    const style = document.createElement('style');
+    document.head.appendChild(style);
+    style.sheet?.insertRule('body > div:last-child img { display: inline-block; }');
+
     const targetStr = (activeInvoice.customerName || 'CUSTOMER').replace(/[^a-zA-Z0-9]/g, '_');
     const docFilename = `Tax_Invoice_No_${activeInvoice.invoiceNo || 'Draft'}_${targetStr}.pdf`;
 
@@ -855,6 +864,7 @@ export default function InvoiceModule({
       console.error("Client-side PDF generation error:", err);
       alert("Failed to export PDF: " + (err instanceof Error ? err.message : String(err)));
     } finally {
+      style.remove();
       styleCleaner.restore();
       setIsDownloading(false);
     }
@@ -1971,13 +1981,13 @@ export default function InvoiceModule({
                           <table className="w-full text-center border-collapse text-[11.5px] uppercase font-sans tbl-print h-full flex-1">
                             <thead>
                               <tr className="border-b border-neutral-950 text-slate-900 font-black tracking-wider text-[11px] bg-neutral-100">
-                                <th className="py-1 px-1 border-r border-neutral-950 w-[6%] text-center">SrNo</th>
-                                <th className="py-1 px-3 border-r border-neutral-950 w-[46%] text-left">Product Name</th>
-                                <th className="py-1 px-2 border-r border-neutral-950 w-[12%] text-center font-mono">HSN/SAC</th>
-                                <th className="py-1 px-2 border-r border-neutral-950 w-[10%] text-right font-mono">Qty</th>
-                                <th className="py-1 px-2 border-r border-neutral-950 w-[10%] text-right font-mono whitespace-nowrap">Rate</th>
-                                <th className="py-1 px-2 border-r border-neutral-950 w-[8%] text-center font-mono whitespace-nowrap">GST %</th>
-                                <th className="py-1 px-3 w-[12%] text-right font-black text-slate-950">Amount</th>
+                                <th className="px-1 border-r border-neutral-950 w-[6%] text-center align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>SrNo</th>
+                                <th className="px-3 border-r border-neutral-950 w-[46%] text-left align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>Product Name</th>
+                                <th className="px-2 border-r border-neutral-950 w-[12%] text-center font-mono align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>HSN/SAC</th>
+                                <th className="px-2 border-r border-neutral-950 w-[10%] text-right font-mono align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>Qty</th>
+                                <th className="px-2 border-r border-neutral-950 w-[10%] text-right font-mono whitespace-nowrap align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>Rate</th>
+                                <th className="px-2 border-r border-neutral-950 w-[8%] text-center font-mono whitespace-nowrap align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>GST %</th>
+                                <th className="px-3 w-[12%] text-right font-black text-slate-950 align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>Amount</th>
                               </tr>
                             </thead>
                             <tbody className="font-extrabold text-slate-900 h-full">
@@ -2619,13 +2629,13 @@ export default function InvoiceModule({
                             <table className="w-full text-center border-collapse text-[11.5px] uppercase font-sans tbl-print h-full flex-1">
                               <thead>
                                 <tr className="border-b border-neutral-950 text-slate-900 font-black tracking-wider text-[11px] bg-neutral-100">
-                                  <th className="py-1 px-1 border-r border-neutral-950 w-[6%] text-center">SrNo</th>
-                                  <th className="py-1 px-3 border-r border-neutral-950 w-[46%] text-left">Product Name</th>
-                                  <th className="py-1 px-2 border-r border-neutral-950 w-[12%] text-center font-mono">HSN/SAC</th>
-                                  <th className="py-1 px-2 border-r border-neutral-950 w-[10%] text-right font-mono">Qty</th>
-                                  <th className="py-1 px-2 border-r border-neutral-950 w-[10%] text-right font-mono whitespace-nowrap">Rate</th>
-                                  <th className="py-1 px-2 border-r border-neutral-950 w-[8%] text-center font-mono whitespace-nowrap">GST %</th>
-                                  <th className="py-1 px-3 w-[12%] text-right font-black text-slate-950">Amount</th>
+                                  <th className="px-1 border-r border-neutral-950 w-[6%] text-center align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>SrNo</th>
+                                  <th className="px-3 border-r border-neutral-950 w-[46%] text-left align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>Product Name</th>
+                                  <th className="px-2 border-r border-neutral-950 w-[12%] text-center font-mono align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>HSN/SAC</th>
+                                  <th className="px-2 border-r border-neutral-950 w-[10%] text-right font-mono align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>Qty</th>
+                                  <th className="px-2 border-r border-neutral-950 w-[10%] text-right font-mono whitespace-nowrap align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>Rate</th>
+                                  <th className="px-2 border-r border-neutral-950 w-[8%] text-center font-mono whitespace-nowrap align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>GST %</th>
+                                  <th className="px-3 w-[12%] text-right font-black text-slate-950 align-middle" style={{ paddingTop: '8px', paddingBottom: '8px', lineHeight: '1.2' }}>Amount</th>
                                 </tr>
                               </thead>
                               <tbody className="font-extrabold text-slate-900 h-full">
