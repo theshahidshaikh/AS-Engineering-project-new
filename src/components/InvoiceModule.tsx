@@ -913,6 +913,26 @@ export default function InvoiceModule({
     return chunks;
   }, [activeInvoice]);
 
+  // Responsive scaling for print preview on small screens
+  const [containerWidth, setContainerWidth] = useState<number>(
+    typeof window !== 'undefined' ? window.innerWidth : 800
+  );
+  const [fitToScreen, setFitToScreen] = useState<boolean>(true);
+
+  useEffect(() => {
+    const handleResize = () => setContainerWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    handleResize();
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const scaleFactor = useMemo(() => {
+    if (!fitToScreen || containerWidth >= 850) return 1;
+    const availableWidth = Math.max(containerWidth - 24, 280);
+    const rawScale = availableWidth / 794;
+    return Math.min(Math.max(rawScale, 0.35), 1);
+  }, [containerWidth, fitToScreen]);
+
   return (
     <div className="space-y-6">
       
@@ -920,10 +940,10 @@ export default function InvoiceModule({
       {viewState === 'list' && (
         <div className="space-y-6">
           {/* Sticky Consolidating Header & Filters Bar */}
-          <div className="sticky top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-5 px-5 -mt-5 pt-5 pb-4 border-b border-slate-200/85 space-y-4">
+          <div className="sticky top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-3 px-3 sm:-mx-5 sm:px-5 -mt-3 sm:-mt-5 pt-3 sm:pt-5 pb-3 sm:pb-4 border-b border-slate-200/85 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2 uppercase">
+                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2 uppercase">
                   <Receipt className="h-5 w-5 text-blue-600" />
                   <span>GST Tax Invoices Ledger</span>
                 </h2>
@@ -1736,6 +1756,19 @@ export default function InvoiceModule({
 
             <div className="flex items-center space-x-2 shrink-0">
               <button
+                type="button"
+                onClick={() => setFitToScreen(!fitToScreen)}
+                className={`px-3 py-2 border rounded-lg text-xs font-bold flex items-center space-x-1 shadow-sm cursor-pointer transition-colors ${
+                  fitToScreen 
+                    ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100' 
+                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                }`}
+                title="Toggle between fitting document to mobile screen width or 100% full scale"
+              >
+                <span>{fitToScreen ? '📱 Fit Screen' : '🔍 100% Zoom'}</span>
+              </button>
+
+              <button
                 onClick={handleDownloadPDF}
                 disabled={isDownloading}
                 className={`px-4 py-2 border rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow-sm cursor-pointer transition-colors ${
@@ -1835,11 +1868,11 @@ export default function InvoiceModule({
           `}</style>
 
           {/* Actual Print Paper Component starts here */}
-          <div className="bg-slate-100 py-6 px-4 print:py-0 print:px-0 flex flex-col items-center">
+          <div className="bg-slate-100 py-3 sm:py-6 px-1 sm:px-4 print:bg-white print:py-0 print:px-0 flex flex-col items-center overflow-x-auto max-w-full">
             <div
               id="gst-invoice-print-layout"
-              className="w-full max-w-[210mm] flex flex-col"
-              style={{ gap: isDownloading ? '0px' : '24px' }}
+              className="w-full max-w-[210mm] flex flex-col items-center"
+              style={{ gap: isDownloading ? '0px' : (scaleFactor < 1 ? `${Math.ceil(24 * scaleFactor)}px` : '24px') }}
             >
               {productChunks.map((pageProducts, pageIndex) => {
                 const isLastPage = pageIndex === productChunks.length - 1;
@@ -1850,13 +1883,37 @@ export default function InvoiceModule({
                 return (
                   <div
                     key={pageIndex}
-                    className={`print-page w-[210mm] h-[295.5mm] min-h-[295.5mm] max-h-[295.5mm] bg-white text-black pt-3 px-3 pb-6 font-sans relative flex flex-col justify-between overflow-hidden ${
-                      isDownloading 
-                        ? 'border-none shadow-none mx-0' 
-                        : 'border border-slate-300/80 shadow-lg mx-auto print:shadow-none print:border-none'
-                    }`}
-                    style={{ boxSizing: 'border-box', pageBreakAfter: isLastPage ? 'avoid' : 'always', breakAfter: isLastPage ? 'avoid' : 'page', breakInside: 'avoid', pageBreakInside: 'avoid' }}
+                    style={
+                      scaleFactor < 1
+                        ? {
+                            width: '210mm',
+                            height: `${Math.ceil(1117 * scaleFactor)}px`,
+                            position: 'relative',
+                            overflow: 'visible',
+                            marginBottom: isLastPage ? '0px' : '12px',
+                          }
+                        : undefined
+                    }
+                    className="print:w-auto print:h-auto print:m-0 print:mb-0"
                   >
+                    <div
+                      className={`print-page w-[210mm] h-[295.5mm] min-h-[295.5mm] max-h-[295.5mm] bg-white text-black pt-3 px-3 pb-6 font-sans relative flex flex-col justify-between overflow-hidden ${
+                        isDownloading 
+                          ? 'border-none shadow-none mx-0' 
+                          : 'border border-slate-300/80 shadow-lg mx-auto print:shadow-none print:border-none'
+                      }`}
+                      style={{ 
+                        boxSizing: 'border-box', 
+                        pageBreakAfter: isLastPage ? 'avoid' : 'always', 
+                        breakAfter: isLastPage ? 'avoid' : 'page', 
+                        breakInside: 'avoid', 
+                        pageBreakInside: 'avoid',
+                        ...(scaleFactor < 1 ? {
+                          transform: `scale(${scaleFactor})`,
+                          transformOrigin: 'top center',
+                        } : {})
+                      }}
+                    >
                     {/* Centered Watermark Logo with ultra-low opacity */}
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 select-none overflow-hidden">
                       <img 
@@ -2190,8 +2247,9 @@ export default function InvoiceModule({
                     </div>
 
                   </div>
-                );
-              })}
+                </div>
+              );
+            })}
             </div>
           </div>
         </div>
@@ -2839,9 +2897,9 @@ export default function InvoiceModule({
 
                     </div>
                   );
+                });
               });
-            });
-          })()}
+            })()}
           </div>
         </div>
       )}

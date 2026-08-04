@@ -73,7 +73,7 @@ export function QuotationReport({ quotations, materials }: QuotationReportProps)
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center sticky top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-5 px-5 -mt-5 pt-5 pb-4 border-b border-slate-200/85">
+      <div className="flex justify-between items-center md:sticky md:top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-5 px-5 -mt-5 pt-5 pb-4 border-b border-slate-200/85">
         <div>
           <h2 className="text-xl font-black text-slate-905 tracking-tight uppercase font-sans">Quotation Metrics Audit</h2>
           <p className="text-xs text-slate-500 font-medium">Verify structural pipe quotes, margin parameters, and weight distributions.</p>
@@ -449,7 +449,7 @@ export function RevenueReport({ invoices }: RevenueReportProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center sticky top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-5 px-5 -mt-5 pt-5 pb-4 border-b border-slate-200/85">
+      <div className="flex justify-between items-center md:sticky md:top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-5 px-5 -mt-5 pt-5 pb-4 border-b border-slate-200/85">
         <div>
           <h2 className="text-xl font-black text-slate-905 tracking-tight uppercase font-sans">Revenue Report</h2>
           <p className="text-xs text-slate-500 font-medium">Overview of monthly sales, taxable values, and tax collection trends.</p>

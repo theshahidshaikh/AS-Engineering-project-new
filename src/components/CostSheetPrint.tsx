@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, useState } from 'react';
+import React, { useRef, useMemo, useState, useEffect } from 'react';
 import { Quotation, FormulaConfig } from '../types';
 import { AsLogo } from './AsLogo';
 import { ArrowLeft, Download, Loader2 } from 'lucide-react';
@@ -583,10 +583,30 @@ export default function CostSheetPrint({
   const defaultProcesses = quotation.labour_processes;
   const totalLabourCost = defaultProcesses.reduce((a, b) => a + b.cost_per_kg, 0);
 
+  // Responsive scaling for mobile preview
+  const [containerWidth, setContainerWidth] = useState<number>(
+    typeof window !== 'undefined' ? window.innerWidth : 800
+  );
+  const [fitToScreen, setFitToScreen] = useState<boolean>(true);
+
+  useEffect(() => {
+    const handleResize = () => setContainerWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    handleResize();
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const scaleFactor = useMemo(() => {
+    if (!fitToScreen || containerWidth >= 850) return 1;
+    const availableWidth = Math.max(containerWidth - 24, 280);
+    const rawScale = availableWidth / 794;
+    return Math.min(Math.max(rawScale, 0.35), 1);
+  }, [containerWidth, fitToScreen]);
+
   return (
     <div id="cost-sheet-print-container" className="space-y-6">
       {/* Interaction Toolbar */}
-      <div className="flex flex-col sm:flex-row gap-4 justify-between items-center bg-slate-50 p-4 border border-slate-200/50 rounded-xl max-w-5xl mx-auto print:hidden">
+      <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-between items-center bg-slate-50 p-3 sm:p-4 border border-slate-200/50 rounded-xl max-w-5xl mx-auto print:hidden">
         <button
           id="sheet-back-btn"
           onClick={onBack}
@@ -603,6 +623,19 @@ export default function CostSheetPrint({
         )}
 
         <div className="flex items-center space-x-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setFitToScreen(!fitToScreen)}
+            className={`px-3 py-2 border rounded-lg text-xs font-bold flex items-center space-x-1 shadow-sm cursor-pointer transition-colors ${
+              fitToScreen 
+                ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100' 
+                : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+            }`}
+            title="Toggle between fitting document to mobile screen width or 100% full scale"
+          >
+            <span>{fitToScreen ? '📱 Fit Screen' : '🔍 100% Zoom'}</span>
+          </button>
+
           <button
             id="sheet-trigger-print-btn"
             onClick={handleDownloadPDF}
@@ -722,11 +755,34 @@ export default function CostSheetPrint({
       `}</style>
 
       {/* PHYSICAL BREAK DOWN SHEET (Matches physical image layout) */}
-      <div
-        id="cost-sheet-print-layout"
-        className="bg-white border border-slate-300 p-[6mm] w-[210mm] h-[295mm] min-h-[295mm] max-h-[295mm] mx-auto text-slate-900 select-text relative flex flex-col justify-between overflow-hidden shadow-lg box-border select-all"
-        ref={printAreaRef}
-      >
+      <div className="w-full overflow-x-auto flex justify-center py-2 print:p-0 print:m-0 print:overflow-visible">
+        <div
+          style={
+            scaleFactor < 1
+              ? {
+                  width: '210mm',
+                  height: `${Math.ceil(1115 * scaleFactor)}px`,
+                  position: 'relative',
+                  overflow: 'visible',
+                  marginBottom: '12px',
+                }
+              : undefined
+          }
+          className="print:w-auto print:h-auto print:m-0"
+        >
+          <div
+            id="cost-sheet-print-layout"
+            className="bg-white border border-slate-300 p-[6mm] w-[210mm] h-[295mm] min-h-[295mm] max-h-[295mm] mx-auto text-slate-900 select-text relative flex flex-col justify-between overflow-hidden shadow-lg box-border select-all print:shadow-none print:border-none"
+            style={
+              scaleFactor < 1
+                ? {
+                    transform: `scale(${scaleFactor})`,
+                    transformOrigin: 'top center',
+                  }
+                : undefined
+            }
+            ref={printAreaRef}
+          >
         <div id="printable-sheet-border" className="border-2 border-neutral-900 p-3.5 flex flex-col justify-between font-sans h-full w-full box-border">
           
           {/* Company Header Block */}
@@ -1041,5 +1097,7 @@ export default function CostSheetPrint({
         </div>
       </div>
     </div>
+  </div>
+</div>
   );
 }

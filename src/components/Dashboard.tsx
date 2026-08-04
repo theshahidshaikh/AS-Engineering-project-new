@@ -248,29 +248,29 @@ export default function Dashboard({
     <div id="enhanced-bi-dashboard" className="space-y-6">
       
       {/* 1. Header Action Buttons */}
-      <div className="flex justify-end items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:justify-end items-stretch sm:items-center gap-2">
         <button
           onClick={onCreateQuote}
-          className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-all shadow-sm cursor-pointer"
+          className="px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-all shadow-sm cursor-pointer text-center"
         >
           + New Spec Quote
         </button>
         <button
           onClick={onCreateInvoice}
-          className="px-3 py-1.5 text-xs font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-lg transition-all shadow-sm cursor-pointer"
+          className="px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-lg transition-all shadow-sm cursor-pointer text-center"
         >
           + GST Invoice
         </button>
       </div>
 
       {/* 2. Advanced Date Filter Bar Card */}
-      <div className="bg-slate-100/70 border border-slate-200 p-5 rounded-2xl shadow-xs space-y-4 text-slate-800">
+      <div className="bg-slate-100/70 border border-slate-200 p-3.5 sm:p-5 rounded-2xl shadow-xs space-y-4 text-slate-800">
         <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
           <Filter className="h-4 w-4 text-blue-600" />
           <h3 className="text-xs font-bold tracking-widest uppercase text-slate-700">Control Deck</h3>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           
           {/* Date Preset Selection */}
           <div className="sm:col-span-1 space-y-1.5">
@@ -278,7 +278,7 @@ export default function Dashboard({
             <select
               value={datePreset}
               onChange={(e) => setDatePreset(e.target.value)}
-              className="w-full bg-white border border-slate-200/80 p-1.5 rounded text-xs text-slate-800 font-semibold tracking-tight focus:outline-none focus:border-blue-500 cursor-pointer shadow-xs"
+              className="w-full bg-white border border-slate-200/80 p-2 sm:p-1.5 rounded text-xs text-slate-800 font-semibold tracking-tight focus:outline-none focus:border-blue-500 cursor-pointer shadow-xs"
             >
               <option value="today">☀️ Today's Records</option>
               <option value="all">📁 All Records (Unrestricted)</option>
@@ -291,14 +291,14 @@ export default function Dashboard({
           </div>
 
           {/* Dynamic Custom Date Picker inputs */}
-          <div className={`sm:col-span-2 grid grid-cols-2 gap-2 transition-all ${datePreset === 'custom' ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
+          <div className={`sm:col-span-2 grid grid-cols-1 xs:grid-cols-2 gap-2 transition-all ${datePreset === 'custom' ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
             <div className="space-y-1.5">
               <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Start Limit</label>
               <input
                 type="date"
                 value={customStartDate}
                 onChange={(e) => setCustomStartDate(e.target.value)}
-                className="w-full bg-white border border-slate-200/80 p-1 rounded text-xs text-slate-800 font-mono focus:outline-none focus:border-blue-500 shadow-xs"
+                className="w-full bg-white border border-slate-200/80 p-1.5 sm:p-1 rounded text-xs text-slate-800 font-mono focus:outline-none focus:border-blue-500 shadow-xs"
               />
             </div>
             <div className="space-y-1.5">
@@ -307,7 +307,7 @@ export default function Dashboard({
                 type="date"
                 value={customEndDate}
                 onChange={(e) => setCustomEndDate(e.target.value)}
-                className="w-full bg-white border border-slate-200/80 p-1 rounded text-xs text-slate-800 font-mono focus:outline-none focus:border-blue-500 shadow-xs"
+                className="w-full bg-white border border-slate-200/80 p-1.5 sm:p-1 rounded text-xs text-slate-800 font-mono focus:outline-none focus:border-blue-500 shadow-xs"
               />
             </div>
           </div>

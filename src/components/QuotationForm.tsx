@@ -301,7 +301,7 @@ export default function QuotationForm({
 
   return (
     <div id="quotation-form-view" className="space-y-4">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sticky top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-5 px-5 -mt-5 pt-5 pb-4 border-b border-slate-200/85">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 md:sticky md:top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-3 px-3 sm:-mx-5 sm:px-5 -mt-3 sm:-mt-5 pt-3 sm:pt-5 pb-3 sm:pb-4 border-b border-slate-200/85">
         <div className="flex items-center space-x-2.5">
           <button
             id="back-to-list-btn"

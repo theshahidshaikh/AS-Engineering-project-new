@@ -52,17 +52,17 @@ export default function QuotationList({
   return (
     <div id="quotations-list-view" className="space-y-4">
       {/* Sticky Consolidated Header & Filter Controls Bar */}
-      <div className="sticky top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-5 px-5 -mt-5 pt-5 pb-4 border-b border-slate-200/85 space-y-3.5">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      <div className="md:sticky md:top-0 bg-[#F8FAFC]/95 backdrop-blur-xs z-10 -mx-3 px-3 sm:-mx-5 sm:px-5 -mt-3 sm:-mt-5 pt-3 sm:pt-5 pb-3 sm:pb-4 border-b border-slate-200/85 space-y-3">
+        <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5">
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-900">Quotation Ledger Registry</h1>
+            <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">Quotation Ledger Registry</h1>
             <p className="text-xs text-slate-500 font-sans">Query previous materials costing, load printed cost sheets, or edit details.</p>
           </div>
 
           <button
             id="list-create-quote-btn"
             onClick={onCreate}
-            className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 border border-blue-600 rounded shadow-sm transition-all cursor-pointer flex items-center space-x-1"
+            className="w-full sm:w-auto justify-center px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 border border-blue-600 rounded shadow-sm transition-all cursor-pointer flex items-center space-x-1.5 shrink-0"
           >
             <FileText className="h-3.5 w-3.5" />
             <span>Create Cost Sheet</span>
@@ -71,17 +71,17 @@ export default function QuotationList({
 
         {/* FILTER CONTROLS BAR */}
         <div id="quotations-filter-bar" className="p-2.5 bg-white border border-slate-200 rounded shadow-2xs space-y-2">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
             {/* SEARCH FIELD */}
             <div className="relative">
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <Search className="absolute left-2.5 top-2.5 sm:top-2 h-3.5 w-3.5 text-slate-400" />
               <input
                 id="quote-search-term"
                 type="text"
                 placeholder="Search Quote No / Customer..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-8 pr-3 py-1 text-xs border border-slate-200 rounded bg-white placeholder-slate-400 text-slate-800 focus:outline-none focus:border-blue-500 font-medium"
+                className="w-full pl-8 pr-3 py-1.5 sm:py-1 text-xs border border-slate-200 rounded bg-white placeholder-slate-400 text-slate-800 focus:outline-none focus:border-blue-500 font-medium"
               />
             </div>
 
@@ -92,7 +92,7 @@ export default function QuotationList({
                 id="quote-filter-material-select"
                 value={filterMaterial}
                 onChange={(e) => setFilterMaterial(e.target.value)}
-                className="w-full pl-8 pr-3 py-1 text-xs border border-slate-200 rounded bg-white text-slate-700 focus:outline-none focus:border-blue-500 font-medium"
+                className="w-full pl-8 pr-3 py-1.5 sm:py-1 text-xs border border-slate-200 rounded bg-white text-slate-700 focus:outline-none focus:border-blue-500 font-medium cursor-pointer"
               >
                 <option value="">All Materials</option>
                 {materials.map((m) => (
@@ -111,7 +111,7 @@ export default function QuotationList({
                 type="date"
                 value={filterDate}
                 onChange={(e) => setFilterDate(e.target.value)}
-                className="w-full pl-8 pr-3 py-1 text-xs border border-slate-200 rounded bg-white text-slate-700 focus:outline-none focus:border-blue-500 font-mono"
+                className="w-full pl-8 pr-3 py-1.5 sm:py-1 text-xs border border-slate-200 rounded bg-white text-slate-700 focus:outline-none focus:border-blue-500 font-mono"
               />
             </div>
 
@@ -120,7 +120,7 @@ export default function QuotationList({
               <button
                 id="quote-clear-filters-btn"
                 onClick={clearFilters}
-                className="px-3 py-1 text-xs font-bold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-50 border border-slate-200 rounded transition-all flex items-center justify-center space-x-1 cursor-pointer"
+                className="px-3 py-1.5 sm:py-1 text-xs font-bold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-50 border border-slate-200 rounded transition-all flex items-center justify-center space-x-1 cursor-pointer"
               >
                 <RefreshCw className="h-3 w-3 text-blue-600 animate-spin-once" />
                 <span>Reset Queries</span>
@@ -136,8 +136,8 @@ export default function QuotationList({
 
       {/* TABLE DATA LISTING */}
       <div id="quotation-table-panel" className="bg-white border border-slate-200 rounded shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left font-sans">
+        <div className="overflow-x-auto min-w-full">
+          <table className="w-full text-left font-sans min-w-[700px]">
             <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-mono text-slate-500 uppercase tracking-wider">
               <tr>
                 <th className="py-2 px-4 font-bold">Quote Date</th>

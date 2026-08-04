@@ -60,7 +60,9 @@ import {
   AlertTriangle,
   Upload,
   Trash2,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Menu,
+  X
 } from 'lucide-react';
 
 type NavTab = 
@@ -78,6 +80,7 @@ export default function App() {
   // Navigation & Role states
   const [role, setRole] = useState<UserRole>('admin');
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   
   // Database States
   const [materials, setMaterials] = useState<Material[]>([]);
@@ -1061,13 +1064,30 @@ export default function App() {
       )}
 
       {/* Global Header Bar with integrated Google Authentication & State Indicators */}
-      <header id="global-header" className="h-24 bg-blue-50/40 backdrop-blur-md border-b border-blue-100/80 flex items-center justify-between px-6 sticky top-0 z-40 print:hidden shrink-0">
-        <div className="flex items-center gap-4">
+      <header id="global-header" className="h-16 md:h-24 bg-blue-50/40 backdrop-blur-md border-b border-blue-100/80 flex items-center justify-between px-3 sm:px-6 sticky top-0 z-40 print:hidden shrink-0">
+        <div className="flex items-center gap-2 sm:gap-4">
+          {/* Mobile Hamburger Toggle Button */}
+          <button
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            className="md:hidden p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg transition-colors cursor-pointer"
+            title="Toggle Navigation Menu"
+            type="button"
+          >
+            {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+
           <div className="flex items-center gap-2">
-            <AsLogo size={92} showText={false} />
-            <h1 className="text-sm font-bold tracking-tight text-slate-900 uppercase">AS Engineering Work</h1>
+            <div className="hidden sm:block">
+              <AsLogo size={92} showText={false} />
+            </div>
+            <div className="sm:hidden">
+              <AsLogo size={44} showText={false} />
+            </div>
+            <h1 className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 uppercase truncate max-w-[150px] sm:max-w-none">
+              AS Engineering Work
+            </h1>
           </div>
-          <span className="text-[10px] text-slate-400 px-2 py-0.5 border border-slate-200 rounded font-mono font-bold uppercase tracking-wider">
+          <span className="hidden xs:inline-block text-[10px] text-slate-400 px-2 py-0.5 border border-slate-200 rounded font-mono font-bold uppercase tracking-wider">
             {activePrintQuotation ? 'Print View' : formMode !== 'view' ? 'Formulator' : activeTab.toUpperCase()}
           </span>
 
@@ -1078,26 +1098,26 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4">
           {/* Authentication UI panel */}
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
               {/* Sync progress indicator */}
               {isSyncing && (
-                <Loader2 className="h-4 w-4 animate-spin text-slate-450 text-blue-500" />
+                <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
               )}
               <div className="flex flex-col items-end">
-                <span className="text-[11px] font-extrabold text-slate-800 leading-tight">
-                  {user.displayName || "Admin Cloud User"}
+                <span className="text-[10px] sm:text-[11px] font-extrabold text-slate-800 leading-tight truncate max-w-[100px] sm:max-w-[160px]">
+                  {user?.displayName || "Admin Cloud User"}
                 </span>
-                <span className="text-[8.5px] font-semibold text-slate-400 font-mono">
-                  {user.email}
+                <span className="hidden sm:inline text-[8.5px] font-semibold text-slate-400 font-mono">
+                  {user?.email}
                 </span>
               </div>
               <button
                 id="auth-logout-btn"
                 onClick={handleSignOut}
-                className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer"
                 title="Sign Out"
                 type="button"
               >
@@ -1108,12 +1128,181 @@ export default function App() {
         </div>
       </header>
 
+      {/* Mobile Navigation Drawer Overlay */}
+      {isMobileMenuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          {/* Dark Backdrop */}
+          <div 
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" 
+            onClick={() => setIsMobileMenuOpen(false)}
+          ></div>
+
+          {/* Drawer Content */}
+          <div className="relative w-4/5 max-w-xs bg-white h-full shadow-2xl flex flex-col z-10 overflow-y-auto">
+            <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-blue-50/50">
+              <div className="flex items-center gap-2">
+                <AsLogo size={36} showText={false} />
+                <span className="text-xs font-bold text-slate-900 uppercase">A S ENGINEERING</span>
+              </div>
+              <button 
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <nav className="flex-1 p-3 space-y-4">
+              <div>
+                <div className="text-[10px] uppercase font-bold text-slate-400 px-3 py-1 tracking-widest font-mono">Dashboard</div>
+                <div className="mt-1 space-y-1">
+                  <button
+                    onClick={() => {
+                      setActiveTab('dashboard');
+                      setFormMode('view');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-xs transition-all cursor-pointer ${
+                      activeTab === 'dashboard'
+                        ? 'bg-blue-50 text-blue-700 font-bold'
+                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <LayoutDashboard className="h-4 w-4 shrink-0" />
+                    <span>Overview Stats</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[10px] uppercase font-bold text-slate-400 px-3 py-1 tracking-widest font-mono">Transactions</div>
+                <div className="mt-1 space-y-1">
+                  <button
+                    onClick={() => {
+                      setActiveTab('ledger');
+                      setFormMode('view');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-xs transition-all cursor-pointer ${
+                      activeTab === 'ledger'
+                        ? 'bg-blue-50 text-blue-700 font-bold'
+                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <FileText className="h-4 w-4 shrink-0" />
+                    <span>Quotations</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('invoice');
+                      setFormMode('view');
+                      setInvoiceViewState('list');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-xs transition-all cursor-pointer ${
+                      activeTab === 'invoice'
+                        ? 'bg-blue-50 text-blue-700 font-bold'
+                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <Receipt className="h-4 w-4 shrink-0" />
+                    <span>GST Invoices</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('masters-customer');
+                      setFormMode('view');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-xs transition-all cursor-pointer ${
+                      activeTab === 'masters-customer'
+                        ? 'bg-blue-50 text-blue-700 font-bold'
+                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <Users className="h-4 w-4 shrink-0" />
+                    <span>Customer Details</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('masters-material');
+                      setFormMode('view');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-xs transition-all cursor-pointer ${
+                      activeTab === 'masters-material'
+                        ? 'bg-blue-50 text-blue-700 font-bold'
+                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <Flame className="h-4 w-4 shrink-0" />
+                    <span>Product Details</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[10px] uppercase font-bold text-slate-400 px-3 py-1 tracking-widest font-mono">App Configuration</div>
+                <div className="mt-1 space-y-1">
+                  <button
+                    onClick={() => {
+                      setActiveTab('settings');
+                      setFormMode('view');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-xs transition-all cursor-pointer ${
+                      activeTab === 'settings'
+                        ? 'bg-blue-50 text-blue-700 font-bold'
+                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <Sliders className="h-4 w-4 shrink-0" />
+                    <span>Company Settings</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[10px] uppercase font-bold text-slate-400 px-3 py-1 tracking-widest font-mono">Reports</div>
+                <div className="mt-1 space-y-1">
+                  <button
+                    onClick={() => {
+                      setActiveTab('revenue-report');
+                      setFormMode('view');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-xs transition-all cursor-pointer ${
+                      activeTab === 'revenue-report'
+                        ? 'bg-blue-50 text-blue-700 font-bold'
+                        : 'text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <TrendingUp className="h-4 w-4 shrink-0" />
+                    <span>Revenue Report</span>
+                  </button>
+                </div>
+              </div>
+            </nav>
+
+            <div className="p-3 border-t border-slate-100 bg-slate-50">
+              <button
+                onClick={handleSignOut}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-200 text-rose-600 text-xs font-bold shadow-2xs hover:bg-rose-50 cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Structural Layout */}
       <div className="flex-1 flex flex-col md:flex-row w-full mx-auto min-h-0 overflow-hidden print:h-auto print:overflow-visible">
         
-        {/* Compact Professional Sidebar */}
+        {/* Compact Professional Sidebar for Desktop */}
         {!activePrintQuotation && (
-          <aside id="nav-rail" className="w-52 bg-blue-50/35 flex flex-col border-r border-blue-100/50 print:hidden shrink-0 self-stretch overflow-y-auto">
+          <aside id="nav-rail" className="hidden md:flex w-52 bg-blue-50/35 flex-col border-r border-blue-100/50 print:hidden shrink-0 self-stretch overflow-y-auto">
 
 
             <nav className="flex-1 p-2 space-y-4">
@@ -1252,7 +1441,7 @@ export default function App() {
         )}
 
         {/* Dynamic Display Area */}
-        <main className="flex-1 min-w-0 p-5 overflow-auto">
+        <main className="flex-1 min-w-0 p-3 sm:p-5 overflow-auto pb-16 md:pb-5">
           
           {/* Printable Layout Render Override */}
           {activePrintQuotation ? (
@@ -1537,6 +1726,72 @@ export default function App() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Mobile Sticky Bottom Navigation Bar */}
+      {!activePrintQuotation && (
+        <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/90 flex items-center justify-around py-1.5 px-2 md:hidden shadow-lg print:hidden">
+          <button
+            onClick={() => {
+              setActiveTab('dashboard');
+              setFormMode('view');
+            }}
+            className={`flex flex-col items-center gap-0.5 p-1 rounded-lg transition-colors cursor-pointer ${
+              activeTab === 'dashboard' ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <LayoutDashboard className="h-5 w-5" />
+            <span className="text-[9px]">Dashboard</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('ledger');
+              setFormMode('view');
+            }}
+            className={`flex flex-col items-center gap-0.5 p-1 rounded-lg transition-colors cursor-pointer ${
+              activeTab === 'ledger' ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <FileText className="h-5 w-5" />
+            <span className="text-[9px]">Quotes</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('invoice');
+              setFormMode('view');
+              setInvoiceViewState('list');
+            }}
+            className={`flex flex-col items-center gap-0.5 p-1 rounded-lg transition-colors cursor-pointer ${
+              activeTab === 'invoice' ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Receipt className="h-5 w-5" />
+            <span className="text-[9px]">Invoices</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('masters-customer');
+              setFormMode('view');
+            }}
+            className={`flex flex-col items-center gap-0.5 p-1 rounded-lg transition-colors cursor-pointer ${
+              activeTab.startsWith('masters') ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Users className="h-5 w-5" />
+            <span className="text-[9px]">Masters</span>
+          </button>
+
+          <button
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="flex flex-col items-center gap-0.5 p-1 rounded-lg text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+          >
+            <Menu className="h-5 w-5" />
+            <span className="text-[9px]">Menu</span>
+          </button>
         </div>
       )}
 
